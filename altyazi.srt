@@ -1,0 +1,23 @@
+1
+00:00:00,300 --> 00:00:03,900
+İşletmeni tek ekrandan yönetmeye hazır mısın?
+
+2
+00:00:04,200 --> 00:00:09,900
+Saniyeler içinde barkodlu hızlı satış ve terazi entegrasyonu!
+
+3
+00:00:10,200 --> 00:00:15,900
+Kafe ve restoranlar için akıllı masa, adisyon ve mutfak ekranı!
+
+4
+00:00:16,200 --> 00:00:21,900
+Tüm yemek platformları tek ekranda, Yeni Nesil ÖKC ile tam entegre!
+
+5
+00:00:22,200 --> 00:00:25,900
+Dükkanda olmasan bile ciron, stokların ve ön muhaseben cebinde!
+
+6
+00:00:26,200 --> 00:00:30,000
+Birim Bulut ile işletmeni geleceğe taşı! Detaylı bilgi ve demo için bize ulaş.

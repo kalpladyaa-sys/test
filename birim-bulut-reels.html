@@ -1,0 +1,1088 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Birim Bulut — Instagram Reels Tanıtım (30 sn · 1080×1920 · 30 FPS)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:#020617;color:#E2E8F0;font-family:Inter,system-ui,"Segoe UI",Arial,sans-serif;
+       display:flex;gap:28px;padding:24px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
+  #stage{height:calc(100vh - 48px);max-height:1920px;aspect-ratio:9/16;max-width:100%;border-radius:22px;overflow:hidden;
+         box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.08)}
+  canvas{width:100%;height:100%;display:block}
+  .panel{width:340px;display:flex;flex-direction:column;gap:12px}
+  h1{font-size:22px;margin:4px 0 0}
+  .meta{color:#94A3B8;font-size:13px;margin:0}
+  button{font:600 15px Inter,system-ui,sans-serif;padding:13px 16px;border-radius:12px;border:1px solid rgba(255,255,255,.14);
+         background:rgba(30,41,59,.8);color:#F8FAFC;cursor:pointer;text-align:left}
+  button:hover{border-color:#3B82F6}
+  button.primary{background:linear-gradient(90deg,#3B82F6,#10B981);border:0}
+  button:disabled{opacity:.5;cursor:wait}
+  input[type=range]{width:100%}
+  #time{font:600 14px ui-monospace,Menlo,monospace;color:#94A3B8}
+  label{font-size:14px;color:#CBD5E1;display:flex;gap:8px;align-items:center}
+  .hint{font-size:12.5px;line-height:1.5;color:#94A3B8;background:rgba(30,41,59,.5);border-radius:12px;padding:12px;margin:0}
+  #status{font-size:13px;color:#10B981;min-height:18px}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="c" width="1080" height="1920"></canvas></div>
+
+<div class="panel">
+  <h1>Birim Bulut · Reels</h1>
+  <p class="meta">1080×1920 (9:16) · 30 FPS · 30 sn = 900 kare</p>
+  <button id="play" class="primary">▶ Sesli Oynat</button>
+  <input type="range" id="seek" min="0" max="899" value="0">
+  <div id="time">00:00.00 · kare 0 / 899</div>
+  <label><input type="checkbox" id="music" checked> Arka plan müziği</label>
+  <label><input type="checkbox" id="sfx" checked> Ses efektleri (BEEP, bildirim…)</label>
+  <button id="rec">⏺ Video Olarak Kaydet (MP4/WebM, 30 sn)</button>
+  <button id="wav">🎵 Müzik + Efekt Sesini WAV İndir</button>
+  <button id="png">🖼 Bu Kareyi PNG İndir (kapak)</button>
+  <div id="status"></div>
+  <p class="hint">
+    <b>Kayıt:</b> “Video Olarak Kaydet” videoyu gerçek zamanlı oynatıp sesiyle birlikte kaydeder (Chrome/Edge önerilir; tarayıcı destekliyorsa MP4, değilse WebM).
+    Kare-kusursuz MP4 için depodaki <code>render.cjs</code> betiğini kullanın.<br><br>
+    <b>Dış ses:</b> <code>VOICEOVER.md</code> dosyasındaki zamanlı metni ElevenLabs/CapCut’ta seslendirip bu videonun üstüne ekleyin.
+    Dış sesle birlikte kullanırken müziği CapCut’ta %40–50’ye çekmeniz önerilir.<br><br>
+    Web adresi / iletişim bilgisi dosyanın başındaki <code>CONFIG</code> içinden değiştirilebilir.
+  </p>
+</div>
+
+<script>
+/* =====================================================================
+   BİRİM BULUT — 30 sn Instagram Reels tanıtım videosu
+   Saf HTML5 Canvas + Web Audio API. Her kare deterministik: drawFrame(f)
+   ===================================================================== */
+
+// ---- Düzenlenebilir alanlar ----------------------------------------
+const CONFIG = {
+  web: 'www.birimbulut.com',          // Kapanış CTA'sındaki adres
+  tagline: 'POS · Adisyon · Barkod · Ön Muhasebe',
+};
+
+const W = 1080, H = 1920, FPS = 30, TOTAL = 900;
+const COL = {
+  bg: '#0F172A', blue: '#3B82F6', green: '#10B981', white: '#F8FAFC',
+  muted: '#94A3B8', red: '#EF4444', amber: '#F59E0B', ink: '#0B1220'
+};
+const FONT = 'Inter, "Segoe UI", Roboto, Arial, sans-serif';
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+
+// ---- Sahneler (kare aralıkları @30fps) -------------------------------
+const SCENES = [
+  { s: 0,   e: 120, label: '',
+    sub: 'İşletmeni tek ekrandan yönetmeye hazır mısın?', size: 80, cy: 1420, kw: ['tek', 'ekrandan'], draw: scene1 },
+  { s: 120, e: 300, label: 'HIZLI SATIŞ & BARKOD',
+    sub: 'Saniyeler içinde barkodlu hızlı satış ve terazi entegrasyonu!', size: 62, cy: 1400, kw: ['barkodlu', 'hızlı', 'satış', 'terazi'], draw: scene2 },
+  { s: 300, e: 480, label: 'RESTORAN & ADİSYON',
+    sub: 'Kafe ve restoranlar için akıllı masa, adisyon ve mutfak ekranı!', size: 62, cy: 1400, kw: ['akıllı', 'masa', 'adisyon', 'mutfak', 'ekranı'], draw: scene3 },
+  { s: 480, e: 660, label: 'ONLINE SİPARİŞ & YENİ NESİL ÖKC',
+    sub: 'Tüm yemek platformları tek ekranda, Yeni Nesil ÖKC ile tam entegre!', size: 62, cy: 1400, kw: ['tek', 'ekranda', 'ökc', 'entegre'], draw: scene4 },
+  { s: 660, e: 780, label: 'BULUT ÖN MUHASEBE & MOBİL',
+    sub: 'Dükkanda olmasan bile ciron, stokların ve ön muhaseben cebinde!', size: 62, cy: 1400, kw: ['ciron', 'stokların', 'muhaseben', 'cebinde'], draw: scene5 },
+  { s: 780, e: 900, label: '',
+    sub: 'Birim Bulut ile işletmeni geleceğe taşı! Detaylı bilgi ve demo için bize ulaş.', size: 58, cy: 1430, kw: ['birim', 'bulut', 'geleceğe', 'demo'], draw: scene6 },
+];
+
+// ---- Matematik yardımcıları -------------------------------------------
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const inv = (a, b, x) => clamp((x - a) / (b - a));
+const eOut = t => 1 - Math.pow(1 - t, 3);
+const eInOut = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const eBack = t => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+const rnd = i => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+// Analitik sönümlü yay (Remotion spring benzeri) — f: kare, start: başlangıç karesi
+function spring(f, start, { k = 170, d = 14 } = {}) {
+  const t = (f - start) / FPS; if (t <= 0) return 0;
+  const w0 = Math.sqrt(k), z = d / (2 * w0);
+  if (z < 1) { const wd = w0 * Math.sqrt(1 - z * z); return 1 - Math.exp(-z * w0 * t) * (Math.cos(wd * t) + z * w0 / wd * Math.sin(wd * t)); }
+  return 1 - Math.exp(-w0 * t) * (1 + w0 * t);
+}
+const tl = n => '₺' + n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const tl0 = n => '₺' + Math.round(n).toLocaleString('tr-TR');
+
+// ---- Çizim yardımcıları -----------------------------------------------
+function rr(x, y, w, h, r) { const m = v => Math.min(v, w / 2, h / 2); ctx.beginPath(); ctx.roundRect(x, y, w, h, Array.isArray(r) ? r.map(m) : m(r)); }
+function glass(x, y, w, h, r = 36, o = {}) {
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = o.shadow ?? 50; ctx.shadowOffsetY = 18;
+  rr(x, y, w, h, r); ctx.fillStyle = o.fill || 'rgba(30,41,59,0.58)'; ctx.fill();
+  ctx.shadowColor = 'transparent';
+  const g = ctx.createLinearGradient(x, y, x, y + h);
+  g.addColorStop(0, 'rgba(255,255,255,0.13)'); g.addColorStop(0.35, 'rgba(255,255,255,0.03)'); g.addColorStop(1, 'rgba(255,255,255,0.01)');
+  ctx.fillStyle = g; ctx.fill();
+  ctx.lineWidth = o.lw || 2; ctx.strokeStyle = o.stroke || 'rgba(255,255,255,0.16)'; ctx.stroke();
+  ctx.restore();
+}
+function text(str, x, y, size, { w = 700, color = COL.white, align = 'left', base = 'alphabetic', alpha = 1, ls = 0 } = {}) {
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.font = `${w} ${size}px ${FONT}`; ctx.fillStyle = color;
+  ctx.textAlign = align; ctx.textBaseline = base; if (ls) ctx.letterSpacing = ls + 'px';
+  ctx.fillText(str, x, y); ctx.restore();
+}
+function measure(str, size, w = 700) { ctx.save(); ctx.font = `${w} ${size}px ${FONT}`; const m = ctx.measureText(str).width; ctx.restore(); return m; }
+function dot(x, y, r, c) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); }
+function blob(x, y, r, c) { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, c); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.fillRect(x - r, y - r, 2 * r, 2 * r); }
+function gradH(x0, x1, a = COL.blue, b = COL.green) { const g = ctx.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, a); g.addColorStop(1, b); return g; }
+function chip(x, y, label, { bg = 'rgba(16,185,129,0.18)', color = COL.green, size = 26, h = 48, pad = 22, w = 700, dotC = null } = {}) {
+  const tw = measure(label, size, w) + pad * 2 + (dotC ? 26 : 0);
+  rr(x, y, tw, h, h / 2); ctx.fillStyle = bg; ctx.fill();
+  if (dotC) dot(x + pad + 6, y + h / 2, 7, dotC);
+  text(label, x + pad + (dotC ? 26 : 0), y + h / 2 + 1, size, { w, color, base: 'middle' });
+  return tw;
+}
+function ripple(x, y, p, c = '#fff') {
+  if (p <= 0 || p >= 1) return;
+  ctx.save(); ctx.globalAlpha *= (1 - p); ctx.lineWidth = 6; ctx.strokeStyle = c;
+  ctx.beginPath(); ctx.arc(x, y, lerp(14, 110, eOut(p)), 0, Math.PI * 2); ctx.stroke();
+  ctx.globalAlpha *= 0.35; dot(x, y, lerp(30, 14, p), c); ctx.restore();
+}
+function drawCheck(cx, cy, r, p, col = COL.green) {
+  if (p <= 0) return;
+  ctx.save(); ctx.translate(cx, cy); const s = eBack(clamp(p * 1.8)); ctx.scale(s, s);
+  ctx.shadowColor = col; ctx.shadowBlur = r * 0.9; dot(0, 0, r, col); ctx.shadowBlur = 0;
+  const q = clamp((p - 0.25) / 0.6), A = [-0.42 * r, 0.02 * r], B = [-0.12 * r, 0.32 * r], C = [0.46 * r, -0.3 * r];
+  const l1 = Math.hypot(B[0] - A[0], B[1] - A[1]), l2 = Math.hypot(C[0] - B[0], C[1] - B[1]); const d = q * (l1 + l2);
+  ctx.beginPath(); ctx.moveTo(A[0], A[1]);
+  if (d <= l1) ctx.lineTo(A[0] + (B[0] - A[0]) * d / l1, A[1] + (B[1] - A[1]) * d / l1);
+  else { ctx.lineTo(B[0], B[1]); const k = (d - l1) / l2; ctx.lineTo(B[0] + (C[0] - B[0]) * k, B[1] + (C[1] - B[1]) * k); }
+  ctx.lineWidth = r * 0.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#fff'; ctx.stroke();
+  ctx.restore();
+}
+
+// ---- Logo ---------------------------------------------------------------
+function drawLogo(cx, cy, s, { glow = 1, showText = true, textSize = 112 } = {}) {
+  if (s <= 0.001) return;
+  ctx.save(); ctx.translate(cx, cy); ctx.scale(s, s);
+  if (glow > 0) {
+    const g0 = ctx.createRadialGradient(0, 20, 0, 0, 20, 420);
+    g0.addColorStop(0, `rgba(59,130,246,${0.42 * glow})`); g0.addColorStop(0.5, `rgba(16,185,129,${0.16 * glow})`); g0.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g0; ctx.fillRect(-420, -400, 840, 840);
+  }
+  const gr = ctx.createLinearGradient(-140, -120, 140, 90); gr.addColorStop(0, COL.blue); gr.addColorStop(1, COL.green);
+  ctx.beginPath();
+  for (const [x, y, r] of [[-72, 18, 60], [0, -30, 86], [82, 14, 62]]) { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, Math.PI * 2); }
+  ctx.roundRect(-132, 8, 276, 78, 39);
+  ctx.fillStyle = gr; ctx.shadowColor = 'rgba(59,130,246,0.85)'; ctx.shadowBlur = 50; ctx.fill(); ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(255,255,255,0.96)';
+  [[-58, 38], [-16, 62], [26, 92]].forEach(([x, h]) => { rr(x, 66 - h, 30, h, 9); ctx.fill(); });
+  if (showText) {
+    ctx.font = `900 ${textSize}px ${FONT}`; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    const a = 'Birim ', b = 'Bulut', wa = ctx.measureText(a).width, wb = ctx.measureText(b).width, x0 = -(wa + wb) / 2, y = 86 + textSize * 1.15;
+    ctx.fillStyle = COL.white; ctx.fillText(a, x0, y);
+    ctx.fillStyle = gradH(x0 + wa, x0 + wa + wb); ctx.fillText(b, x0 + wa, y);
+  }
+  ctx.restore();
+}
+
+// ---- Arka plan ------------------------------------------------------------
+function drawBG(f) {
+  ctx.fillStyle = COL.bg; ctx.fillRect(0, 0, W, H);
+  const t = f / FPS;
+  blob(540 + Math.sin(t * 0.6) * 320, 520 + Math.cos(t * 0.5) * 220, 760, 'rgba(59,130,246,0.30)');
+  blob(540 + Math.cos(t * 0.45) * 340, 1400 + Math.sin(t * 0.7) * 220, 700, 'rgba(16,185,129,0.22)');
+  blob(900 + Math.sin(t * 0.3) * 120, 980, 420, 'rgba(99,102,241,0.12)');
+  ctx.save(); ctx.strokeStyle = 'rgba(148,163,184,0.06)'; ctx.lineWidth = 2;
+  const off = (f * 1.2) % 90; ctx.beginPath();
+  for (let x = -90 + off; x < W + 90; x += 90) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+  for (let y = -90 + off; y < H + 90; y += 90) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+  ctx.stroke(); ctx.restore();
+  for (let i = 0; i < 42; i++) {
+    const sp = 0.8 + rnd(i + 7) * 2.2, x = rnd(i) * W + Math.sin(t + i) * 12;
+    const y = ((rnd(i + 99) * H - f * sp) % H + H) % H;
+    ctx.globalAlpha = 0.15 + rnd(i + 3) * 0.35; dot(x, y, 1.5 + rnd(i + 11) * 2.5, i % 2 ? COL.blue : COL.green);
+  }
+  ctx.globalAlpha = 1;
+  const v = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.75);
+  v.addColorStop(0, 'rgba(2,6,23,0)'); v.addColorStop(1, 'rgba(2,6,23,0.7)'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+}
+
+// =====================================================================
+// SAHNE 1 — Kanca: kaos → logo   (0–120)
+// =====================================================================
+function drawReceipt(i) {
+  ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 24;
+  ctx.beginPath(); ctx.moveTo(-70, -100); ctx.lineTo(70, -100); ctx.lineTo(70, 90);
+  for (let k = 0; k < 7; k++) { ctx.lineTo(70 - (k + 0.5) * 20, k % 2 ? 90 : 104); } ctx.lineTo(-70, 90); ctx.closePath();
+  ctx.fillStyle = '#F1F5F9'; ctx.fill(); ctx.shadowBlur = 0;
+  ctx.fillStyle = '#CBD5E1'; for (let k = 0; k < 6; k++) { ctx.fillRect(-52, -78 + k * 22, 60 + rnd(i * 9 + k) * 44, 8); }
+  text('TOPLAM', -52, 70, 18, { w: 800, color: '#334155' });
+  text('₺???', 52, 70, 20, { w: 900, color: COL.red, align: 'right' });
+}
+function drawTablet(i, lf) {
+  const brand = ['#F27A1A', '#EA004B', '#5D3EBC', '#F7941D'][i % 4];
+  ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 24;
+  rr(-125, -85, 250, 170, 20); ctx.fillStyle = '#111827'; ctx.fill(); ctx.shadowBlur = 0;
+  ctx.lineWidth = 5; ctx.strokeStyle = '#334155'; ctx.stroke();
+  rr(-106, -66, 212, 44, 10); ctx.fillStyle = brand; ctx.fill();
+  text('YENİ SİPARİŞ!', 0, -43, 22, { w: 900, align: 'center', base: 'middle' });
+  ctx.fillStyle = '#334155'; for (let k = 0; k < 3; k++) ctx.fillRect(-100, -4 + k * 24, 120 + rnd(i + k) * 70, 10);
+  if (Math.floor(lf / 6 + i) % 2 === 0) { dot(118, -80, 26, COL.red); text(String(i % 5 + 2), 118, -79, 26, { w: 900, align: 'center', base: 'middle' }); }
+}
+function drawStress(i, lf) {
+  const s = 1 + 0.1 * Math.sin(lf * 0.6 + i); ctx.scale(s, s);
+  ctx.shadowColor = COL.red; ctx.shadowBlur = 30;
+  if (i % 2) { dot(0, 0, 58, COL.red); ctx.shadowBlur = 0; text('!', 0, 4, 80, { w: 900, align: 'center', base: 'middle' }); }
+  else {
+    ctx.beginPath(); ctx.moveTo(0, -62); ctx.lineTo(64, 52); ctx.lineTo(-64, 52); ctx.closePath(); ctx.lineJoin = 'round';
+    ctx.fillStyle = COL.amber; ctx.fill(); ctx.shadowBlur = 0; text('!', 0, 14, 70, { w: 900, color: '#1F2937', align: 'center', base: 'middle' });
+  }
+}
+function scene1(lf) {
+  const implode = eInOut(inv(44, 62, lf));
+  for (let i = 0; i < 15; i++) {
+    const type = i % 3;
+    const bx = 120 + rnd(i) * 840, by = 300 + rnd(i + 20) * 900;
+    const appear = spring(lf, i * 2, { k: 240, d: 13 });
+    const x = lerp(bx + Math.sin(lf * 0.9 + i) * 8, W / 2, implode);
+    const y = lerp(by + Math.cos(lf * 0.7 + i) * 8, 640, implode);
+    const rot = (rnd(i + 5) - 0.5) * 0.9 + Math.sin(lf * 0.15 + i) * 0.1 + implode * 4;
+    const sc = appear * (1 - implode) * (0.85 + rnd(i + 3) * 0.45);
+    if (sc <= 0.01) continue;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(sc, sc);
+    if (type === 0) drawReceipt(i); else if (type === 1) drawTablet(i, lf); else drawStress(i, lf);
+    ctx.restore();
+  }
+  if (lf < 62) { // stres titreşimi
+    const a = 0.16 * (1 - implode) * (0.6 + 0.4 * Math.sin(lf * 0.8));
+    const g = ctx.createRadialGradient(W / 2, H / 2, 200, W / 2, H / 2, 1100); g.addColorStop(0, 'rgba(239,68,68,0)'); g.addColorStop(1, `rgba(239,68,68,${a})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  if (lf >= 58) {
+    const sw = inv(60, 88, lf);
+    if (sw < 1) { ctx.save(); ctx.globalAlpha *= (1 - sw); ctx.lineWidth = 14 * (1 - sw) + 2; ctx.strokeStyle = COL.blue; ctx.beginPath(); ctx.arc(W / 2, 680, lerp(40, 1000, eOut(sw)), 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+    const sw2 = inv(64, 96, lf);
+    if (sw2 < 1) { ctx.save(); ctx.globalAlpha *= (1 - sw2) * 0.8; ctx.lineWidth = 8; ctx.strokeStyle = COL.green; ctx.beginPath(); ctx.arc(W / 2, 680, lerp(40, 900, eOut(sw2)), 0, Math.PI * 2); ctx.stroke(); ctx.restore(); }
+    const lp = spring(lf, 60, { k: 190, d: 12 });
+    drawLogo(W / 2, 600, lp * 1.25, { glow: clamp(lp) * (0.85 + 0.15 * Math.sin(lf * 0.2)) });
+  }
+}
+
+// =====================================================================
+// SAHNE 2 — Hızlı satış & barkod & terazi   (120–300 → yerel 0–180)
+// =====================================================================
+const S2_ITEMS = [
+  { n: 'Süt 1 L', q: '1 adet', p: 42.5, at: 14, code: '8690504012345' },
+  { n: 'Ekmek', q: '2 adet × ₺15,00', p: 30, at: 36, code: '8691234500017' },
+  { n: 'Çay 1 kg', q: '1 adet', p: 189.9, at: 58, code: '8690637001112' },
+  { n: 'Domates', q: '1,250 kg × ₺38,00', p: 47.5, at: 104, code: 'TERAZİ', weighed: true },
+];
+function drawBarcode(x, y, w, h, seed) {
+  ctx.fillStyle = '#0F172A'; let cx = x;
+  for (let k = 0; cx < x + w - 4; k++) { const bw = 3 + Math.floor(rnd(seed * 31 + k) * 4) * 2.5; if (k % 2 === 0) ctx.fillRect(cx, y, bw, h); cx += bw; }
+}
+function scene2(lf) {
+  const X = 60, Y = 240, PW = 960, PH = 1010;
+  const pin = spring(lf, 0, { k: 140, d: 16 });
+  ctx.save(); ctx.translate(0, (1 - pin) * 240); ctx.globalAlpha *= clamp(pin * 1.6);
+  glass(X, Y, PW, PH, 46);
+  // başlık
+  drawLogo(X + 70, Y + 50, 0.22, { glow: 0, showText: false });
+  text('Birim Bulut POS', X + 120, Y + 66, 36, { w: 800 });
+  chip(X + PW - 290, Y + 36, 'Kasa 1 · Çevrimiçi', { size: 24, h: 46, dotC: COL.green });
+  ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect(X + 40, Y + 108, PW - 80, 2);
+
+  // aktif ürün
+  let cur = 0; S2_ITEMS.forEach((it, i) => { if (lf >= it.at - 22) cur = i; });
+  const it = S2_ITEMS[cur];
+  // barkod kartı
+  const bx = X + 40, by = Y + 136, bw = 520, bh = 236;
+  rr(bx, by, bw, bh, 28); ctx.fillStyle = 'rgba(248,250,252,0.95)'; ctx.fill();
+  if (!it.weighed) {
+    drawBarcode(bx + 60, by + 40, bw - 120, 120, cur + 1);
+    text(it.code, bx + bw / 2, by + 196, 28, { w: 700, color: '#0F172A', align: 'center', ls: 6 });
+    // lazer
+    const ls = inv(it.at - 14, it.at, lf);
+    if (ls > 0 && ls < 1) {
+      const ly = by + 40 + (0.5 + 0.5 * Math.sin(ls * Math.PI * 3)) * 120;
+      ctx.save(); ctx.shadowColor = COL.red; ctx.shadowBlur = 30; ctx.fillStyle = 'rgba(239,68,68,0.95)'; ctx.fillRect(bx + 30, ly - 3, bw - 60, 6); ctx.restore();
+    }
+    const bp = lf - it.at;
+    if (bp >= 0 && bp < 16) { // BEEP!
+      ctx.save(); ctx.globalAlpha *= 1 - bp / 16; rr(bx, by, bw, bh, 28); ctx.lineWidth = 8; ctx.strokeStyle = COL.green; ctx.stroke(); ctx.restore();
+      const s = eBack(clamp(bp / 7)); ctx.save(); ctx.translate(bx + bw - 40, by + 10); ctx.rotate(-0.12); ctx.scale(s, s); ctx.globalAlpha *= 1 - inv(10, 16, bp);
+      rr(-110, -42, 220, 84, 42); ctx.fillStyle = COL.green; ctx.shadowColor = COL.green; ctx.shadowBlur = 30; ctx.fill(); ctx.shadowBlur = 0;
+      text('BEEP!', 0, 2, 46, { w: 900, align: 'center', base: 'middle' });
+      ctx.strokeStyle = COL.green; ctx.lineWidth = 6; ctx.lineCap = 'round';
+      for (let r = 0; r < 5; r++) { const a = -Math.PI * 0.95 + r * 0.42; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 130, Math.sin(a) * 70); ctx.lineTo(Math.cos(a) * 165, Math.sin(a) * 92); ctx.stroke(); }
+      ctx.restore();
+    }
+  } else {
+    text('Ürünü teraziye koyun', bx + bw / 2, by + 90, 34, { w: 800, color: '#0F172A', align: 'center' });
+    text('Domates · ₺38,00 / kg', bx + bw / 2, by + 140, 30, { w: 600, color: '#475569', align: 'center' });
+    chip(bx + bw / 2 - 150, by + 164, 'Otomatik gramaj', { size: 24, h: 46, bg: 'rgba(59,130,246,0.15)', color: COL.blue });
+  }
+  // terazi
+  const sx = X + 584, sy = by, sw = 336, sh = bh;
+  glass(sx, sy, sw, sh, 28, { fill: 'rgba(15,23,42,0.75)', stroke: it.weighed ? 'rgba(16,185,129,0.6)' : 'rgba(255,255,255,0.16)' });
+  text('TERAZİ', sx + 28, sy + 46, 24, { w: 800, color: COL.muted, ls: 3 });
+  rr(sx + 24, sy + 70, sw - 48, 104, 16); ctx.fillStyle = '#04150F'; ctx.fill();
+  let kg = 0;
+  if (lf >= 80) kg = lf < 100 ? 1.25 * eOut(inv(80, 98, lf)) + Math.sin(lf * 2.1) * 0.03 * (1 - inv(80, 100, lf)) : 1.25;
+  text(Math.max(0, kg).toFixed(3).replace('.', ','), sx + sw - 90, sy + 140, 64, { w: 800, color: '#34D399', align: 'right' });
+  text('kg', sx + sw - 44, sy + 140, 30, { w: 700, color: '#34D399', align: 'right' });
+  if (lf >= 100) chip(sx + 28, sy + 186, 'SABİT ✓', { size: 22, h: 38, pad: 16 });
+  else if (lf >= 80 && Math.floor(lf / 4) % 2) chip(sx + 28, sy + 186, 'ÖLÇÜLÜYOR', { size: 22, h: 38, pad: 16, bg: 'rgba(245,158,11,0.2)', color: COL.amber });
+
+  // sepet
+  const added = S2_ITEMS.filter(i => lf >= i.at).length;
+  text('SEPET', X + 44, Y + 418, 26, { w: 800, color: COL.muted, ls: 3 });
+  chip(X + 160, Y + 390, `${added} ürün`, { size: 22, h: 40, pad: 16, bg: 'rgba(59,130,246,0.18)', color: '#93C5FD' });
+  S2_ITEMS.forEach((item, i) => {
+    if (lf < item.at) return;
+    const p = spring(lf, item.at, { k: 230, d: 17 }), ry = Y + 440 + i * 92;
+    ctx.save(); ctx.translate((1 - p) * 500, 0); ctx.globalAlpha *= clamp(p * 1.5);
+    const flash = 1 - inv(0, 18, lf - item.at);
+    rr(X + 40, ry, PW - 80, 80, 20); ctx.fillStyle = `rgba(16,185,129,${0.08 + flash * 0.3})`; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = `rgba(16,185,129,${0.2 + flash * 0.6})`; ctx.stroke();
+    rr(X + 60, ry + 16, 48, 48, 12); ctx.fillStyle = item.weighed ? COL.green : COL.blue; ctx.fill();
+    text(item.weighed ? 'kg' : String(i + 1), X + 84, ry + 41, 22, { w: 900, align: 'center', base: 'middle' });
+    text(item.n, X + 130, ry + 37, 32, { w: 800 });
+    text(item.q, X + 130, ry + 66, 22, { w: 500, color: COL.muted });
+    text(tl(item.p), X + PW - 64, ry + 52, 34, { w: 800, align: 'right' });
+    ctx.restore();
+  });
+  // toplam
+  const total = S2_ITEMS.reduce((s, i) => s + i.p * eOut(inv(i.at, i.at + 10, lf)), 0);
+  ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect(X + 40, Y + 818, PW - 80, 2);
+  text('TOPLAM', X + 44, Y + 864, 28, { w: 800, color: COL.muted, ls: 3 });
+  ctx.save(); ctx.font = `900 64px ${FONT}`; ctx.textAlign = 'right'; ctx.fillStyle = gradH(X + 500, X + PW - 40); ctx.fillText(tl(total), X + PW - 44, Y + 872); ctx.restore();
+  // butonlar
+  const press = lf >= 128 && lf < 136 ? Math.sin(inv(128, 136, lf) * Math.PI) : 0;
+  const by2 = Y + 896;
+  rr(X + 40, by2, 430, 90, 24); ctx.fillStyle = 'rgba(16,185,129,0.12)'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = COL.green; ctx.stroke();
+  text('NAKİT', X + 255, by2 + 46, 34, { w: 900, color: '#6EE7B7', align: 'center', base: 'middle', ls: 2 });
+  ctx.save(); ctx.translate(X + 705, by2 + 45); ctx.scale(1 - press * 0.07, 1 - press * 0.07);
+  rr(-215, -45, 430, 90, 24); ctx.fillStyle = gradH(-215, 215, '#2563EB', COL.blue); ctx.shadowColor = COL.blue; ctx.shadowBlur = 30 + press * 30; ctx.fill(); ctx.shadowBlur = 0;
+  text('KART İLE ÖDE', 0, 1, 34, { w: 900, align: 'center', base: 'middle', ls: 1 });
+  ctx.restore();
+  ripple(X + 760, by2 + 50, inv(128, 150, lf));
+  // ödeme alındı
+  if (lf >= 138) {
+    const p = spring(lf, 138, { k: 200, d: 18 });
+    ctx.save(); ctx.globalAlpha *= clamp(p);
+    rr(X, Y, PW, PH, 46); ctx.fillStyle = 'rgba(2,6,23,0.72)'; ctx.fill();
+    drawCheck(W / 2, Y + 400, 120, inv(140, 162, lf));
+    ctx.translate(0, (1 - p) * 60);
+    text('Ödeme Alındı', W / 2, Y + 620, 72, { w: 900, align: 'center' });
+    text(tl(309.9) + ' · Kart', W / 2, Y + 700, 44, { w: 700, color: '#6EE7B7', align: 'center' });
+    text('Fiş yazdırıldı · 0,8 sn', W / 2, Y + 770, 32, { w: 600, color: COL.muted, align: 'center' });
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// =====================================================================
+// SAHNE 3 — Masa planı, adisyon, KDS, hesap bölme   (300–480)
+// =====================================================================
+const TABLES = [
+  { n: 1, dolu: true, amt: 420, min: 25 }, { n: 2, dolu: true, amt: 180, min: 12 }, { n: 3, dolu: false },
+  { n: 4, dolu: true, amt: 265, min: 40 }, { n: 5, dolu: false }, { n: 6, dolu: false },
+];
+function tableCard(x, y, w, h, t, lf, i) {
+  const p = spring(lf, 2 + i * 3, { k: 220, d: 15 });
+  ctx.save(); ctx.translate(x + w / 2, y + h / 2); ctx.scale(p, p); ctx.translate(-(x + w / 2), -(y + h / 2));
+  const dolu = t.dolu || (t.n === 5 && lf >= 60);
+  const c = dolu ? COL.blue : COL.green;
+  rr(x, y, w, h, 26); ctx.fillStyle = dolu ? 'rgba(59,130,246,0.2)' : 'rgba(16,185,129,0.13)'; ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = c; ctx.stroke();
+  if (t.n === 5 && lf >= 60) { const fl = 1 - inv(60, 80, lf); if (fl > 0) { ctx.save(); ctx.globalAlpha *= fl; ctx.shadowColor = COL.blue; ctx.shadowBlur = 40; ctx.stroke(); ctx.restore(); } }
+  // masa ikonu
+  const ix = x + w - 62, iy = y + 62; dot(ix, iy, 30, dolu ? 'rgba(59,130,246,0.55)' : 'rgba(16,185,129,0.45)');
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + Math.PI / 4; dot(ix + Math.cos(a) * 44, iy + Math.sin(a) * 44, 9, c); }
+  text('Masa ' + t.n, x + 26, y + 60, 38, { w: 900 });
+  if (dolu) {
+    const amt = t.n === 5 ? 290 : t.amt, min = t.n === 5 ? 0 : t.min;
+    text(tl0(amt), x + 26, y + 118, 34, { w: 800, color: '#BFDBFE' });
+    text(`Dolu · ${min} dk`, x + 26, y + 152, 22, { w: 600, color: COL.muted });
+  } else {
+    text('Boş', x + 26, y + 118, 32, { w: 800, color: '#6EE7B7' });
+    text('Hazır', x + 26, y + 152, 22, { w: 600, color: COL.muted });
+  }
+  ctx.restore();
+}
+function kdsTicket(x, y, w, h, t, lf) {
+  rr(x, y, w, h, 24); ctx.fillStyle = 'rgba(15,23,42,0.85)'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = t.c; ctx.stroke();
+  rr(x, y, w, 64, [24, 24, 0, 0]); ctx.fillStyle = t.c; ctx.fill();
+  text(t.id, x + 22, y + 42, 28, { w: 900, color: t.dark ? '#111827' : '#fff' });
+  text(t.masa, x + w - 22, y + 42, 26, { w: 800, color: t.dark ? '#111827' : '#fff', align: 'right' });
+  t.items.forEach((s, k) => text(s, x + 22, y + 116 + k * 46, 28, { w: 700 }));
+  chip(x + 18, y + h - 66, t.st, { size: 22, h: 44, pad: 16, bg: t.stBg, color: t.stC });
+  text(t.timer, x + w - 22, y + h - 34, 26, { w: 800, color: COL.muted, align: 'right' });
+}
+function scene3(lf) {
+  // Masa planı paneli
+  const PX = 60, PY = 240, PW = 960, PH = 540;
+  const pin = spring(lf, 0, { k: 140, d: 16 });
+  ctx.save(); ctx.translate((1 - pin) * -300, 0); ctx.globalAlpha *= clamp(pin * 1.5);
+  glass(PX, PY, PW, PH, 44);
+  text('Masa Planı', PX + 40, PY + 66, 40, { w: 900 });
+  text('Salon · Bahçe', PX + 60 + measure('Masa Planı', 40, 900), PY + 66, 26, { w: 600, color: COL.muted });
+  chip(PX + PW - 300, PY + 34, 'Boş', { size: 22, h: 42, pad: 14, dotC: COL.green, color: '#CBD5E1', bg: 'rgba(255,255,255,0.06)' });
+  chip(PX + PW - 160, PY + 34, 'Dolu', { size: 22, h: 42, pad: 14, dotC: COL.blue, color: '#CBD5E1', bg: 'rgba(255,255,255,0.06)' });
+  const cw = 276, ch = 180, gx = 26;
+  TABLES.forEach((t, i) => tableCard(PX + 40 + (i % 3) * (cw + gx), PY + 112 + Math.floor(i / 3) * (ch + 24), cw, ch, t, lf, i));
+  const m5 = { x: PX + 40 + (cw + gx) + cw / 2, y: PY + 112 + ch + 24 + ch / 2 };
+  ripple(m5.x, m5.y, inv(14, 34, lf), COL.green);
+  if (lf >= 12 && lf < 30) { ctx.save(); ctx.globalAlpha *= 1 - inv(22, 30, lf); dot(m5.x + 10, m5.y + 14, 26, 'rgba(255,255,255,0.85)'); ctx.restore(); }
+  ctx.restore();
+
+  // KDS paneli
+  const KX = 60, KY = 806, KW = 960, KH = 444;
+  const kin = spring(lf, 6, { k: 140, d: 16 });
+  ctx.save(); ctx.translate((1 - kin) * 300, 0); ctx.globalAlpha *= clamp(kin * 1.5);
+  glass(KX, KY, KW, KH, 44, { stroke: 'rgba(245,158,11,0.35)' });
+  text('Mutfak Ekranı (KDS)', KX + 40, KY + 64, 38, { w: 900 });
+  chip(KX + KW - 190, KY + 30, 'Canlı', { size: 22, h: 42, pad: 14, dotC: Math.floor(lf / 8) % 2 ? COL.red : '#7F1D1D', color: '#FCA5A5', bg: 'rgba(239,68,68,0.14)' });
+  const tw = 282, th = 318, ty = KY + 96;
+  kdsTicket(KX + 30, ty, tw, th, { id: '#1041', masa: 'Masa 2', c: COL.amber, dark: true, items: ['1× Izgara Köfte', '1× Ayran'], st: 'Hazırlanıyor', stBg: 'rgba(245,158,11,0.18)', stC: COL.amber, timer: '08:12' }, lf);
+  kdsTicket(KX + 30 + tw + 24, ty, tw, th, { id: '#1042', masa: 'Masa 4', c: COL.green, items: ['2× Mercimek', '1× Lahmacun'], st: 'Hazır ✓', stBg: 'rgba(16,185,129,0.18)', stC: COL.green, timer: '14:40' }, lf);
+  const slot = { x: KX + 30 + 2 * (tw + 24), y: ty };
+  if (lf >= 80) {
+    const p = spring(lf, 80, { k: 260, d: 14 });
+    ctx.save(); ctx.translate(slot.x + tw / 2, slot.y + th / 2); ctx.scale(lerp(1.15, 1, p), lerp(1.15, 1, p)); ctx.translate(-(slot.x + tw / 2), -(slot.y + th / 2));
+    const secs = Math.floor((lf - 80) / FPS * 6);
+    kdsTicket(slot.x, slot.y, tw, th, { id: '#1043', masa: 'Masa 5', c: COL.blue, items: ['2× Latte', '1× San Sebastian'], st: 'Yeni', stBg: 'rgba(239,68,68,0.2)', stC: '#FCA5A5', timer: '00:' + String(secs).padStart(2, '0') }, lf);
+    if (Math.floor(lf / 7) % 2 === 0) { rr(slot.x + tw - 92, slot.y - 22, 104, 44, 22); ctx.fillStyle = COL.red; ctx.fill(); text('YENİ', slot.x + tw - 40, slot.y + 1, 22, { w: 900, align: 'center', base: 'middle' }); }
+    ctx.restore();
+  } else {
+    rr(slot.x, slot.y, tw, th, 24); ctx.setLineDash([12, 10]); ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.restore();
+
+  // Garson sipariş popup'ı (20–62)
+  if (lf >= 20 && lf < 62) {
+    const p = spring(lf, 20, { k: 220, d: 17 }), out = eInOut(inv(54, 62, lf));
+    const bx = 150, by = 300, bw = 780, bh = 430;
+    ctx.save(); ctx.globalAlpha *= clamp(p) * (1 - out);
+    ctx.translate(W / 2, by + bh / 2); ctx.scale(lerp(0.8, 1, p) * (1 - out * 0.4), lerp(0.8, 1, p) * (1 - out * 0.4)); ctx.translate(-W / 2, -(by + bh / 2));
+    glass(bx, by, bw, bh, 40, { fill: 'rgba(15,23,42,0.94)', stroke: 'rgba(59,130,246,0.6)' });
+    text('Masa 5 · Yeni Sipariş', bx + 40, by + 70, 42, { w: 900 });
+    text('Garson: Elif · El terminali', bx + 40, by + 112, 26, { w: 600, color: COL.muted });
+    [['2× Latte', 130], ['1× San Sebastian', 160]].forEach(([n, a], k) => {
+      const ip = spring(lf, 26 + k * 6, { k: 240, d: 16 }); ctx.save(); ctx.globalAlpha *= clamp(ip); ctx.translate((1 - ip) * 60, 0);
+      text(n, bx + 40, by + 180 + k * 58, 34, { w: 700 }); text(tl(a), bx + bw - 40, by + 180 + k * 58, 34, { w: 800, align: 'right' }); ctx.restore();
+    });
+    ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect(bx + 40, by + 262, bw - 80, 2);
+    text('Toplam', bx + 40, by + 310, 30, { w: 700, color: COL.muted }); text(tl(290), bx + bw - 40, by + 312, 40, { w: 900, align: 'right' });
+    const pr = lf >= 46 && lf < 54 ? Math.sin(inv(46, 54, lf) * Math.PI) : 0;
+    ctx.save(); ctx.translate(W / 2, by + 372); ctx.scale(1 - pr * 0.07, 1 - pr * 0.07);
+    rr(-bw / 2 + 40, -34, bw - 80, 68, 20); ctx.fillStyle = gradH(-300, 300, COL.green, '#059669'); ctx.shadowColor = COL.green; ctx.shadowBlur = 24; ctx.fill(); ctx.shadowBlur = 0;
+    text('Mutfağa Gönder →', 0, 2, 32, { w: 900, align: 'center', base: 'middle' }); ctx.restore();
+    ripple(W / 2 + 120, by + 372, inv(46, 62, lf));
+    ctx.restore();
+  }
+  // Uçan sipariş fişi (56–80)
+  if (lf >= 56 && lf < 80) {
+    const p = eInOut(inv(56, 80, lf));
+    const sx = W / 2, sy = 520, ex = slot.x + tw / 2, ey = slot.y + th / 2;
+    const x = lerp(sx, ex, p), y = lerp(sy, ey, p) - Math.sin(p * Math.PI) * 140;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(p * Math.PI) * 0.25); const s = lerp(0.9, 0.75, p); ctx.scale(s, s);
+    ctx.shadowColor = COL.blue; ctx.shadowBlur = 40;
+    rr(-tw / 2, -th / 2, tw, th, 24); ctx.fillStyle = 'rgba(30,58,138,0.95)'; ctx.fill(); ctx.shadowBlur = 0;
+    text('#1043', 0, -40, 44, { w: 900, align: 'center' }); text('Masa 5', 0, 20, 34, { w: 800, color: '#BFDBFE', align: 'center' });
+    text('→ Mutfak', 0, 80, 28, { w: 700, color: '#93C5FD', align: 'center' });
+    ctx.restore();
+  }
+  // Hesap bölme (98–180)
+  if (lf >= 98) {
+    const p = spring(lf, 98, { k: 200, d: 18 });
+    ctx.save(); ctx.globalAlpha *= clamp(p);
+    rr(PX, PY, PW, PH, 44); ctx.fillStyle = 'rgba(2,6,23,0.75)'; ctx.fill();
+    const split = eInOut(inv(116, 134, lf));
+    const cx = W / 2, cy = PY + PH / 2 + 10, cw2 = 420, ch2 = 300;
+    if (split < 1) {
+      ctx.save(); ctx.globalAlpha *= 1 - split; ctx.translate(cx, cy); const s = lerp(0.85, 1, clamp(p)) * (1 - split * 0.3); ctx.scale(s, s);
+      glass(-cw2 / 2 - 40, -ch2 / 2, cw2 + 80, ch2, 36, { fill: 'rgba(15,23,42,0.95)', stroke: 'rgba(59,130,246,0.6)' });
+      text('Masa 1 · Adisyon', 0, -80, 36, { w: 800, align: 'center', color: COL.muted });
+      text(tl(420), 0, 0, 74, { w: 900, align: 'center' });
+      const pr = lf >= 108 && lf < 116 ? Math.sin(inv(108, 116, lf) * Math.PI) : 0;
+      ctx.save(); ctx.translate(0, 88); ctx.scale(1 - pr * 0.08, 1 - pr * 0.08);
+      rr(-170, -36, 340, 72, 22); ctx.fillStyle = gradH(-170, 170); ctx.fill(); text('✂  Hesabı Böl', 0, 2, 32, { w: 900, align: 'center', base: 'middle' }); ctx.restore();
+      ctx.restore();
+      ripple(cx + 60, cy + 88, inv(108, 128, lf));
+    }
+    if (split > 0) {
+      [[-1, 'Kişi 1', 'Kart', COL.blue, 146], [1, 'Kişi 2', 'Nakit', COL.green, 154]].forEach(([dir, who, how, c, ck]) => {
+        const x = cx + dir * lerp(0, 230, split), w2 = 400, h2 = 300;
+        ctx.save(); ctx.globalAlpha *= split; ctx.translate(x, cy); ctx.rotate(dir * (1 - split) * 0.15);
+        glass(-w2 / 2, -h2 / 2, w2, h2, 34, { fill: 'rgba(15,23,42,0.95)', stroke: c });
+        text(who, 0, -78, 34, { w: 800, color: COL.muted, align: 'center' });
+        text(tl(210), 0, 8, 62, { w: 900, align: 'center' });
+        chip(-70, 50, how, { size: 26, h: 48, bg: c === COL.blue ? 'rgba(59,130,246,0.2)' : 'rgba(16,185,129,0.2)', color: c === COL.blue ? '#93C5FD' : '#6EE7B7' });
+        drawCheck(w2 / 2 - 34, -h2 / 2 + 34, 34, inv(ck, ck + 14, lf), c);
+        ctx.restore();
+      });
+    }
+    ctx.restore();
+  }
+}
+
+// =====================================================================
+// SAHNE 4 — Yemek platformları + Yeni Nesil ÖKC   (480–660)
+// =====================================================================
+// Not: Platform adları sade metin etiketleri olarak gösterilir (resmi logolar kullanılmaz).
+const PLAT = [
+  { n: 'Trendyol Yemek', c: '#F27A1A' }, { n: 'GetirYemek', c: '#5D3EBC' },
+  { n: 'Yemeksepeti', c: '#EA004B' }, { n: 'Migros Yemek', c: '#F7941D' },
+];
+const ORD = [
+  { p: 0, id: '#TY-2381', d: '2 ürün · Kapıda kart', a: 186, at: 16 },
+  { p: 1, id: '#GY-5520', d: '3 ürün · Online', a: 124.5, at: 32 },
+  { p: 2, id: '#YS-9014', d: '1 ürün · Online', a: 98, at: 48 },
+  { p: 3, id: '#MY-3307', d: '2 ürün · Online', a: 77.5, at: 64 },
+];
+const OKC = ['Inpos', 'Beko', 'Ingenico', 'Hugin', 'Profilo'];
+function badgePos(i) { return { x: 60 + (i % 2) * 495, y: 240 + Math.floor(i / 2) * 108, w: 465, h: 92 }; }
+function orderRow(x, y, w, o, lf) {
+  const P = PLAT[o.p];
+  rr(x, y, w, 96, 22); ctx.fillStyle = 'rgba(15,23,42,0.85)'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.1)'; ctx.stroke();
+  rr(x, y, 12, 96, [22, 0, 0, 22]); ctx.fillStyle = P.c; ctx.fill();
+  text(P.n, x + 34, y + 38, 24, { w: 800, color: P.c === '#5D3EBC' ? '#A78BFA' : P.c });
+  text(o.id + ' · ' + o.d, x + 34, y + 74, 24, { w: 600, color: '#CBD5E1' });
+  text(tl(o.a), x + w - 24, y + 46, 34, { w: 900, align: 'right' });
+  if (lf >= o.at + 8) text('Onaylandı ✓', x + w - 24, y + 80, 20, { w: 700, color: COL.green, align: 'right' });
+}
+function scene4(lf) {
+  const phB = eInOut(inv(90, 110, lf));
+  // platform rozetleri
+  PLAT.forEach((P, i) => {
+    const b = badgePos(i), p = spring(lf, i * 3, { k: 220, d: 15 });
+    ctx.save(); ctx.globalAlpha *= clamp(p) * (1 - phB); ctx.translate(0, -phB * 300 + (1 - p) * -80);
+    const sending = ORD.some(o => o.p === i && lf >= o.at - 14 && lf < o.at);
+    rr(b.x, b.y, b.w, b.h, 26); ctx.fillStyle = P.c; ctx.shadowColor = P.c; ctx.shadowBlur = sending ? 50 : 18; ctx.fill(); ctx.shadowBlur = 0;
+    const g = ctx.createLinearGradient(0, b.y, 0, b.y + b.h); g.addColorStop(0, 'rgba(255,255,255,0.22)'); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fill();
+    dot(b.x + 46, b.y + b.h / 2, 24, 'rgba(255,255,255,0.25)'); text(P.n[0], b.x + 46, b.y + b.h / 2 + 2, 28, { w: 900, align: 'center', base: 'middle' });
+    text(P.n, b.x + 86, b.y + b.h / 2 + 2, 34, { w: 900, base: 'middle' });
+    ctx.restore();
+  });
+  // birleşik sipariş paneli
+  const pinA = spring(lf, 4, { k: 140, d: 16 });
+  const PX = 80, PW = 920, PH = 600, PY = lerp(458, 236, phB), ps = lerp(1, 0.8, phB);
+  ctx.save(); ctx.globalAlpha *= clamp(pinA * 1.5);
+  ctx.translate(W / 2, PY); ctx.scale(ps, ps); ctx.translate(-W / 2, -PY); ctx.translate(0, (1 - pinA) * 200);
+  glass(PX, PY, PW, PH, 42, { stroke: 'rgba(59,130,246,0.45)' });
+  text('Tüm Siparişler · Tek Ekran', PX + 36, PY + 62, 38, { w: 900 });
+  const n = ORD.filter(o => lf >= o.at).length;
+  if (n) chip(PX + PW - 200, PY + 28, `${n} yeni`, { size: 24, h: 46, bg: 'rgba(239,68,68,0.18)', color: '#FCA5A5', dotC: COL.red });
+  ORD.forEach((o, i) => {
+    if (lf < o.at) return;
+    const p = spring(lf, o.at, { k: 260, d: 16 });
+    ctx.save(); ctx.translate(0, (1 - p) * -40); ctx.globalAlpha *= clamp(p * 2);
+    orderRow(PX + 30, PY + 96 + i * 108, PW - 60, o, lf); ctx.restore();
+  });
+  const sum = ORD.reduce((s, o) => s + o.a * eOut(inv(o.at, o.at + 10, lf)), 0);
+  text('Toplam', PX + 36, PY + PH - 24, 30, { w: 700, color: COL.muted });
+  ctx.save(); ctx.font = `900 46px ${FONT}`; ctx.textAlign = 'right'; ctx.fillStyle = gradH(PX + 600, PX + PW); ctx.fillText(tl(sum), PX + PW - 36, PY + PH - 22); ctx.restore();
+  ctx.restore();
+  // uçan sipariş kartları
+  ORD.forEach((o, i) => {
+    const t = inv(o.at - 14, o.at, lf); if (t <= 0 || t >= 1) return;
+    const b = badgePos(o.p), e = eInOut(t);
+    const x = lerp(b.x + b.w / 2, W / 2, e), y = lerp(b.y + b.h / 2, 458 + 96 + i * 108 + 48, e);
+    ctx.save(); ctx.translate(x, y); ctx.scale(lerp(0.5, 1, e), lerp(0.5, 1, e)); ctx.rotate((1 - e) * (o.p % 2 ? 0.3 : -0.3));
+    ctx.shadowColor = PLAT[o.p].c; ctx.shadowBlur = 40; rr(-200, -40, 400, 80, 20); ctx.fillStyle = PLAT[o.p].c; ctx.fill(); ctx.shadowBlur = 0;
+    text(o.id + '  ' + tl(o.a), 0, 2, 28, { w: 900, align: 'center', base: 'middle' }); ctx.restore();
+  });
+
+  // ---- Faz B: ÖKC aktarımı ----
+  if (lf >= 90) {
+    const DX = 300, DY = 960, DW = 480, DH = 290;
+    const dp = spring(lf, 92, { k: 180, d: 15 });
+    const panelBottom = PY + PH * ps;
+    // fiş (cihazın arkasından yukarı çıkar)
+    const rh = 230 * eOut(inv(126, 160, lf));
+    if (rh > 1) {
+      const rx = W / 2 - 140, ry = DY + 6 - rh;
+      ctx.save(); rr(rx, ry, 280, rh + 10, 6); ctx.clip();
+      ctx.fillStyle = '#F8FAFC'; ctx.fillRect(rx, ry, 280, rh + 10);
+      const c0 = ry + 8;
+      text('MALİ FİŞ', W / 2, c0 + 34, 26, { w: 900, color: '#0F172A', align: 'center', ls: 3 });
+      text('BİRİM BULUT RESTORAN', W / 2, c0 + 62, 16, { w: 700, color: '#475569', align: 'center' });
+      ctx.fillStyle = '#CBD5E1'; for (let k = 0; k < 9; k++) ctx.fillRect(rx + 20 + k * 28, c0 + 80, 16, 3);
+      text('4 sipariş', rx + 20, c0 + 114, 18, { w: 600, color: '#334155' }); text(tl(486), rx + 260, c0 + 114, 18, { w: 700, color: '#334155', align: 'right' });
+      text('KDV', rx + 20, c0 + 140, 18, { w: 600, color: '#334155' }); text(tl(44.18), rx + 260, c0 + 140, 18, { w: 700, color: '#334155', align: 'right' });
+      text('TOPLAM', rx + 20, c0 + 180, 24, { w: 900, color: '#0F172A' }); text(tl(486), rx + 260, c0 + 180, 24, { w: 900, color: '#0F172A', align: 'right' });
+      drawBarcode(rx + 40, c0 + 196, 200, 18, 9);
+      ctx.restore();
+    }
+    // bağlantı çizgisi + paket
+    const lp = inv(100, 126, lf);
+    ctx.save(); ctx.globalAlpha *= clamp(dp) * (1 - inv(126, 136, lf));
+    ctx.setLineDash([14, 12]); ctx.lineDashOffset = -lf * 3; ctx.lineWidth = 5; ctx.strokeStyle = COL.blue;
+    ctx.beginPath(); ctx.moveTo(W / 2, panelBottom + 6); ctx.lineTo(W / 2, DY - 6); ctx.stroke(); ctx.setLineDash([]);
+    if (lp > 0 && lp < 1) {
+      const y = lerp(panelBottom + 10, DY - 10, eInOut(lp));
+      ctx.shadowColor = COL.green; ctx.shadowBlur = 40; rr(W / 2 - 130, y - 36, 260, 72, 36); ctx.fillStyle = COL.green; ctx.fill(); ctx.shadowBlur = 0;
+      text(tl(486), W / 2, y + 2, 36, { w: 900, align: 'center', base: 'middle' });
+    }
+    ctx.restore();
+    // yazarkasa POS cihazı
+    ctx.save(); ctx.globalAlpha *= clamp(dp * 1.4); ctx.translate(W / 2, DY + DH); ctx.scale(lerp(0.6, 1, dp), lerp(0.6, 1, dp)); ctx.translate(-W / 2, -(DY + DH));
+    const g = ctx.createLinearGradient(0, DY, 0, DY + DH); g.addColorStop(0, '#334155'); g.addColorStop(1, '#0B1220');
+    ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 50; rr(DX, DY, DW, DH, 40); ctx.fillStyle = g; ctx.fill(); ctx.shadowBlur = 0;
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,0.2)'; ctx.stroke();
+    rr(W / 2 - 150, DY - 8, 300, 18, 9); ctx.fillStyle = '#020617'; ctx.fill(); // fiş yuvası
+    const sc = lf >= 160;
+    rr(DX + 30, DY + 30, DW - 60, 110, 18); ctx.fillStyle = sc ? '#052E1F' : '#0B2545'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = sc ? COL.green : COL.blue; ctx.stroke();
+    if (lf < 126) text('Tutar bekleniyor…', W / 2, DY + 96, 32, { w: 700, color: '#93C5FD', align: 'center', base: 'middle', alpha: 0.6 + 0.4 * Math.sin(lf * 0.4) });
+    else if (!sc) { text('TOPLAM', DX + 54, DY + 72, 22, { w: 800, color: '#93C5FD' }); text(tl(486), DX + DW - 54, DY + 118, 52, { w: 900, color: '#fff', align: 'right' }); }
+    else text('MALİ FİŞ KESİLDİ ✓', W / 2, DY + 86, 34, { w: 900, color: '#34D399', align: 'center', base: 'middle' });
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) {
+      const kx = DX + 30 + c * 108, ky = DY + 162 + r * 56, ok = r === 1 && c === 3;
+      const flash = ok && lf >= 124 && lf < 134;
+      rr(kx, ky, 96, 44, 12); ctx.fillStyle = ok ? (flash ? '#34D399' : COL.green) : 'rgba(255,255,255,0.1)'; ctx.fill();
+      text(ok ? 'OK' : String(r * 4 + c + 1), kx + 48, ky + 23, 22, { w: 800, color: ok ? '#fff' : '#CBD5E1', align: 'center', base: 'middle' });
+    }
+    ctx.restore();
+    // ÖKC marka çipleri
+    OKC.forEach((name, i) => {
+      const left = i < 3, cx = left ? 60 : 800, cy = 984 + (left ? i : i - 3) * 86;
+      const p = spring(lf, 96 + i * 4, { k: 220, d: 15 });
+      const act = lf >= 126 && Math.floor((lf - 126) / 6) % 5 === i;
+      ctx.save(); ctx.globalAlpha *= clamp(p); ctx.translate((1 - p) * (left ? -200 : 200), 0);
+      rr(cx, cy, 220, 68, 34); ctx.fillStyle = act ? 'rgba(16,185,129,0.25)' : 'rgba(30,41,59,0.8)'; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = act ? COL.green : 'rgba(255,255,255,0.18)'; ctx.stroke();
+      text(name, cx + 110, cy + 36, 28, { w: 800, align: 'center', base: 'middle', color: act ? '#fff' : '#CBD5E1' });
+      ctx.restore();
+    });
+    const tp = spring(lf, 100, { k: 220, d: 16 });
+    ctx.save(); ctx.globalAlpha *= clamp(tp);
+    text('Yeni Nesil ÖKC', 910, 1206, 26, { w: 800, color: '#6EE7B7', align: 'center' });
+    text('Tam entegre', 910, 1238, 22, { w: 600, color: COL.muted, align: 'center' });
+    ctx.restore();
+  }
+}
+
+// =====================================================================
+// SAHNE 5 — Bulut ön muhasebe & mobil takip   (660–780)
+// =====================================================================
+function scene5(lf) {
+  const PX = 290, PY = 250, PW = 500, PH = 990;
+  const p = spring(lf, 0, { k: 150, d: 15 });
+  ctx.save();
+  ctx.translate(W / 2, PY + PH / 2); ctx.rotate((1 - p) * 0.25); ctx.scale(lerp(0.7, 1, p), lerp(0.7, 1, p)); ctx.translate(-W / 2, -(PY + PH / 2));
+  ctx.translate(0, (1 - p) * 400); ctx.globalAlpha *= clamp(p * 1.5);
+  // telefon gövdesi
+  ctx.shadowColor = 'rgba(59,130,246,0.45)'; ctx.shadowBlur = 80; rr(PX, PY, PW, PH, 76); ctx.fillStyle = '#020617'; ctx.fill(); ctx.shadowBlur = 0;
+  ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(148,163,184,0.45)'; ctx.stroke();
+  const SX = PX + 18, SY = PY + 18, SW = PW - 36, SH = PH - 36;
+  ctx.save(); rr(SX, SY, SW, SH, 60); ctx.clip();
+  const sg = ctx.createLinearGradient(0, SY, 0, SY + SH); sg.addColorStop(0, '#13254A'); sg.addColorStop(1, '#0B1324'); ctx.fillStyle = sg; ctx.fillRect(SX, SY, SW, SH);
+  rr(W / 2 - 70, SY + 16, 140, 34, 17); ctx.fillStyle = '#000'; ctx.fill();
+  text('09:41', SX + 44, SY + 42, 22, { w: 700 });
+  text('Merhaba, Ahmet Bey', SX + 30, SY + 108, 26, { w: 600, color: COL.muted });
+  text('Kadıköy Şube · Canlı', SX + 30, SY + 144, 22, { w: 600, color: '#6EE7B7' });
+  // ciro kartı
+  const cx = SX + 20, cy = SY + 172, cw = SW - 40, chh = 380;
+  rr(cx, cy, cw, chh, 32); ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.stroke();
+  text('Bugünkü Ciro', cx + 26, cy + 50, 24, { w: 700, color: COL.muted });
+  text(tl0(18450 * eOut(inv(4, 48, lf))), cx + 26, cy + 118, 62, { w: 900 });
+  if (lf >= 30) chip(cx + cw - 128, cy + 22, '▲ %24', { size: 22, h: 42, pad: 14 });
+  const vals = [0.12, 0.2, 0.17, 0.32, 0.28, 0.45, 0.42, 0.58, 0.55, 0.72, 0.8, 0.95];
+  const gx = cx + 26, gy = cy + 150, gw = cw - 52, gh = 200, prog = eInOut(inv(8, 56, lf));
+  ctx.save(); ctx.beginPath(); ctx.rect(gx - 10, gy - 20, (gw + 20) * prog, gh + 40); ctx.clip();
+  const pts = vals.map((v, i) => [gx + i / (vals.length - 1) * gw, gy + gh - v * gh]);
+  ctx.beginPath(); ctx.moveTo(pts[0][0], gy + gh); pts.forEach(([x, y]) => ctx.lineTo(x, y)); ctx.lineTo(pts[pts.length - 1][0], gy + gh); ctx.closePath();
+  const ag = ctx.createLinearGradient(0, gy, 0, gy + gh); ag.addColorStop(0, 'rgba(16,185,129,0.45)'); ag.addColorStop(1, 'rgba(16,185,129,0)'); ctx.fillStyle = ag; ctx.fill();
+  ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+  ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.strokeStyle = gradH(gx, gx + gw); ctx.shadowColor = COL.green; ctx.shadowBlur = 16; ctx.stroke();
+  ctx.restore();
+  const hx = gx + gw * prog, hi = Math.min(vals.length - 1, prog * (vals.length - 1)), i0 = Math.floor(hi), fr = hi - i0;
+  const hv = lerp(vals[i0], vals[Math.min(i0 + 1, vals.length - 1)], fr);
+  if (prog > 0.02) { dot(hx, gy + gh - hv * gh, 12, '#fff'); dot(hx, gy + gh - hv * gh, 7, COL.green); }
+  // stok uyarısı
+  const sp = spring(lf, 46, { k: 230, d: 16 });
+  if (lf >= 46) {
+    ctx.save(); ctx.translate((1 - sp) * 450, 0); const y = cy + chh + 22;
+    rr(cx, y, cw, 118, 26); ctx.fillStyle = 'rgba(245,158,11,0.13)'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(245,158,11,0.6)'; ctx.stroke();
+    dot(cx + 50, y + 59, 26, COL.amber); text('!', cx + 50, y + 61, 32, { w: 900, color: '#1F2937', align: 'center', base: 'middle' });
+    text('Stok Uyarısı', cx + 92, y + 50, 26, { w: 800, color: '#FCD34D' });
+    text('Süt 1 L · 4 adet kaldı', cx + 92, y + 88, 24, { w: 600, color: '#E2E8F0' });
+    ctx.restore();
+  }
+  // cari / veresiye
+  const vp = spring(lf, 62, { k: 230, d: 16 });
+  if (lf >= 62) {
+    ctx.save(); ctx.translate((1 - vp) * 450, 0); const y = cy + chh + 160;
+    rr(cx, y, cw, 150, 26); ctx.fillStyle = 'rgba(59,130,246,0.13)'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(59,130,246,0.6)'; ctx.stroke();
+    text('Cari / Veresiye', cx + 26, y + 46, 24, { w: 800, color: '#93C5FD' });
+    text('Mehmet Y.', cx + 26, y + 90, 30, { w: 800 }); text(tl(1250), cx + cw - 26, y + 90, 30, { w: 900, align: 'right' });
+    text('Vadesi bugün · Hatırlat →', cx + 26, y + 128, 22, { w: 600, color: COL.muted });
+    ctx.restore();
+  }
+  // alt menü
+  ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(SX, SY + SH - 96, SW, 96);
+  for (let k = 0; k < 4; k++) dot(SX + SW / 8 + k * SW / 4, SY + SH - 52, 12, k === 0 ? COL.green : 'rgba(255,255,255,0.3)');
+  ctx.restore();
+  ctx.restore();
+  // yüzen bildirimler
+  [{ at: 28, x: 40, y: 380, t: 'Yeni sipariş', s: '₺186 · Online', c: COL.blue }, { at: 76, x: 640, y: 700, t: 'Gün sonu raporu', s: 'Kasa kapandı ✓', c: COL.green }].forEach(n => {
+    if (lf < n.at) return; const q = spring(lf, n.at, { k: 220, d: 13 });
+    ctx.save(); ctx.translate(n.x + 200, n.y + 55); ctx.scale(q, q); ctx.translate(-(n.x + 200), -(n.y + 55));
+    ctx.translate(0, Math.sin((lf - n.at) * 0.12) * 8);
+    glass(n.x, n.y, 400, 110, 30, { fill: 'rgba(15,23,42,0.92)', stroke: n.c });
+    dot(n.x + 52, n.y + 55, 28, n.c); text('B', n.x + 52, n.y + 57, 28, { w: 900, align: 'center', base: 'middle' });
+    text(n.t, n.x + 98, n.y + 46, 26, { w: 800 }); text(n.s, n.x + 98, n.y + 82, 22, { w: 600, color: COL.muted });
+    ctx.restore();
+  });
+}
+
+// =====================================================================
+// SAHNE 6 — Kapanış & CTA   (780–900)
+// =====================================================================
+function scene6(lf) {
+  // parçacık patlaması
+  const baseA = ctx.globalAlpha;
+  for (let i = 0; i < 46; i++) {
+    const t = (lf - 2) / FPS; if (t < 0) break;
+    const a = rnd(i) * Math.PI * 2, sp = 500 + rnd(i + 50) * 900;
+    const x = W / 2 + Math.cos(a) * sp * t, y = 560 + Math.sin(a) * sp * t + 500 * t * t;
+    const al = clamp(1 - t / 1.6); if (al <= 0) continue;
+    ctx.globalAlpha = baseA * al; dot(x, y, 4 + rnd(i + 9) * 7, i % 3 ? COL.blue : COL.green);
+  }
+  ctx.globalAlpha = baseA;
+  const lp = spring(lf, 0, { k: 160, d: 12 });
+  drawLogo(W / 2, 470, lp * 1.3, { glow: 1 + 0.25 * Math.sin(lf * 0.15) });
+  const tp = spring(lf, 12, { k: 200, d: 18 });
+  text(CONFIG.tagline, W / 2, 790 + (1 - tp) * 40, 34, { w: 700, color: '#CBD5E1', align: 'center', alpha: clamp(tp) });
+  // ücretsiz demo rozeti
+  const bp = spring(lf, 20, { k: 220, d: 11 });
+  if (lf >= 20) {
+    const pulse = 1 + 0.03 * Math.sin(lf * 0.35);
+    ctx.save(); ctx.translate(W / 2, 900); ctx.scale(bp * pulse, bp * pulse);
+    rr(-340, -54, 680, 108, 54); ctx.fillStyle = gradH(-340, 340, '#059669', COL.green); ctx.shadowColor = COL.green; ctx.shadowBlur = 50; ctx.fill(); ctx.shadowBlur = 0;
+    ctx.save(); rr(-340, -54, 680, 108, 54); ctx.clip(); const sx = lerp(-500, 500, ((lf - 20) % 45) / 45);
+    const sg = ctx.createLinearGradient(sx - 80, 0, sx + 80, 0); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.45)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sg; ctx.fillRect(-340, -54, 680, 108); ctx.restore();
+    text('★ ÜCRETSİZ DEMO & KURULUM', 0, 3, 40, { w: 900, align: 'center', base: 'middle', ls: 1 });
+    ctx.restore();
+  }
+  // CTA
+  const cp = spring(lf, 30, { k: 200, d: 15 });
+  if (lf >= 30) {
+    ctx.save(); ctx.globalAlpha *= clamp(cp); ctx.translate(0, (1 - cp) * 80);
+    glass(150, 1010, 780, 116, 58, { fill: 'rgba(15,23,42,0.85)', stroke: COL.blue, lw: 3 });
+    text(CONFIG.web, 196, 1070, 44, { w: 800, base: 'middle' });
+    const ax = 860 + Math.sin(lf * 0.3) * 6; dot(ax, 1068, 40, COL.blue);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(ax - 14, 1068); ctx.lineTo(ax + 14, 1068); ctx.moveTo(ax + 2, 1054); ctx.lineTo(ax + 15, 1068); ctx.lineTo(ax + 2, 1082); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// =====================================================================
+// Altyazı (karaoke) · etiket · geçişler
+// =====================================================================
+const subCache = {};
+const norm = s => s.toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]/gu, '');
+function layoutSub(i) {
+  if (subCache[i]) return subCache[i];
+  const S = SCENES[i], size = S.size; ctx.save(); ctx.font = `800 ${size}px ${FONT}`;
+  const space = ctx.measureText(' ').width, maxW = 880, lines = []; let cur = [], cw = 0;
+  for (const t of S.sub.split(' ')) {
+    const w = ctx.measureText(t).width;
+    if (cur.length && cw + space + w > maxW) { lines.push({ words: cur, w: cw }); cur = []; cw = 0; }
+    cw += (cur.length ? space : 0) + w; cur.push({ t, w, kw: S.kw.includes(norm(t)) });
+  }
+  lines.push({ words: cur, w: cw }); ctx.restore();
+  const all = lines.flatMap(l => l.words), total = all.reduce((s, w) => s + w.t.length + 2, 0);
+  const a = S.s + 8, b = S.e - 22; let acc = 0;
+  all.forEach((w, k) => { w.a = a + (b - a) * acc / total; acc += w.t.length + 2; w.b = k === all.length - 1 ? S.e : a + (b - a) * acc / total; });
+  return (subCache[i] = { size, lines, space, lh: size * 1.24 });
+}
+function drawSubtitle(i, f) {
+  const S = SCENES[i], L = layoutSub(i), lf = f - S.s;
+  const boxH = L.lines.length * L.lh + 64, y0 = S.cy - boxH / 2;
+  const p = spring(lf, 2, { k: 210, d: 17 }), out = i < SCENES.length - 1 ? inv(S.e - 6, S.e, f) : 0;
+  ctx.save(); ctx.globalAlpha = clamp(p) * (1 - out); ctx.translate(0, (1 - p) * 90);
+  glass(50, y0, W - 100, boxH, 40, { fill: 'rgba(2,6,23,0.78)', stroke: 'rgba(255,255,255,0.14)' });
+  rr(W / 2 - 60, y0 - 4, 120, 8, 4); ctx.fillStyle = gradH(W / 2 - 60, W / 2 + 60); ctx.fill();
+  ctx.font = `800 ${L.size}px ${FONT}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  L.lines.forEach((ln, li) => {
+    let x = (W - ln.w) / 2; const y = y0 + 32 + L.lh * (li + 0.5);
+    ln.words.forEach(wd => {
+      const active = f >= wd.a && f < wd.b, said = f >= wd.a;
+      if (active) {
+        const k = eBack(clamp((f - wd.a) / 5));
+        ctx.save(); ctx.translate(x + wd.w / 2, y); ctx.scale(k, k);
+        rr(-wd.w / 2 - 12, -L.size * 0.62, wd.w + 24, L.size * 1.24, 16);
+        ctx.fillStyle = gradH(-wd.w / 2, wd.w / 2); ctx.shadowColor = COL.blue; ctx.shadowBlur = 24; ctx.fill(); ctx.restore();
+      }
+      ctx.fillStyle = active ? '#FFFFFF' : said ? (wd.kw ? '#34D399' : '#FFFFFF') : 'rgba(248,250,252,0.32)';
+      const lift = active ? -3 : 0;
+      ctx.fillText(wd.t, x, y + 2 + lift);
+      x += wd.w + L.space;
+    });
+  });
+  ctx.restore();
+}
+function drawLabel(S, lf, idx) {
+  if (!S.label) return;
+  const p = spring(lf, 4, { k: 200, d: 16 }), out = inv(S.e - S.s - 6, S.e - S.s, lf);
+  ctx.save(); ctx.globalAlpha = clamp(p) * (1 - out);
+  const num = String(idx).padStart(2, '0'), str = S.label;
+  const w = measure(str, 30, 800) + measure(num, 30, 900) + 120, h = 66, x = (W - w) / 2, y = 150 - (1 - p) * 60;
+  glass(x, y, w, h, 33, { fill: 'rgba(15,23,42,0.75)', stroke: 'rgba(59,130,246,0.55)', shadow: 20 });
+  rr(x + 10, y + 10, 64, 46, 23); ctx.fillStyle = gradH(x + 10, x + 74); ctx.fill();
+  text(num, x + 42, y + h / 2 + 1, 26, { w: 900, align: 'center', base: 'middle' });
+  text(str, x + 92, y + h / 2 + 1, 30, { w: 800, color: '#E2E8F0', base: 'middle', ls: 1 });
+  ctx.restore();
+}
+function drawTransitions(f) {
+  for (const S of SCENES.slice(1)) {
+    const b = S.s, p = inv(b - 7, b + 8, f);
+    if (p <= 0 || p >= 1) continue;
+    ctx.save(); ctx.translate(W / 2 + lerp(-W * 1.3, W * 1.3, eInOut(p)), H / 2); ctx.rotate(-0.32);
+    const g = ctx.createLinearGradient(-340, 0, 340, 0);
+    g.addColorStop(0, 'rgba(59,130,246,0)'); g.addColorStop(0.42, 'rgba(59,130,246,0.6)'); g.addColorStop(0.58, 'rgba(16,185,129,0.6)'); g.addColorStop(1, 'rgba(16,185,129,0)');
+    ctx.fillStyle = g; ctx.fillRect(-340, -H * 1.5, 680, H * 3); ctx.restore();
+    const fl = Math.max(0, 1 - Math.abs(f - b) / 4) * 0.28;
+    if (fl > 0) { ctx.fillStyle = `rgba(255,255,255,${fl})`; ctx.fillRect(0, 0, W, H); }
+  }
+}
+
+// ---- Ana kare çizici --------------------------------------------------
+function drawFrame(f) {
+  f = clamp(Math.floor(f), 0, TOTAL - 1);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.letterSpacing = '0px';
+  drawBG(f);
+  const si = SCENES.findIndex(s => f >= s.s && f < s.e), S = SCENES[si], lf = f - S.s, len = S.e - S.s;
+  // dinamik kamera: giriş punch-zoom + yavaş itme + çıkış zoom-through
+  let scale = lerp(1.16, 1, spring(f, S.s, { k: 120, d: 16 })) * (1 + (lf / len) * 0.035);
+  let alpha = clamp(lf / 5), ty = 0;
+  if (si < SCENES.length - 1) { const ex = eInOut(inv(S.e - 8, S.e, f)); scale *= 1 + ex * 0.28; alpha *= 1 - ex * 0.9; ty = -ex * 40; }
+  const shake = si === 0 && lf < 44 ? 1 : 0;
+  ctx.save();
+  ctx.translate(W / 2 + shake * Math.sin(f * 2.3) * 5, H * 0.42 + ty + shake * Math.cos(f * 1.9) * 5);
+  ctx.scale(scale, scale); ctx.translate(-W / 2, -H * 0.42);
+  ctx.globalAlpha = alpha;
+  S.draw(lf, f, len);
+  ctx.restore();
+  ctx.globalAlpha = 1;
+  drawLabel(S, lf, si);
+  drawSubtitle(si, f);
+  drawTransitions(f);
+  // ilerleme çubuğu
+  ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(0, 0, W, 8);
+  ctx.fillStyle = gradH(0, W); ctx.fillRect(0, 0, W * (f + 1) / TOTAL, 8);
+}
+
+// =====================================================================
+// SES — Web Audio API ile sentezlenmiş müzik (120 BPM) + efektler
+// =====================================================================
+const BEAT = 0.5;
+const m2f = m => 440 * Math.pow(2, (m - 69) / 12);
+const PROG = [ { r: 33, c: [57, 60, 64] }, { r: 29, c: [57, 60, 65] }, { r: 36, c: [55, 60, 64] }, { r: 31, c: [55, 59, 62] } ]; // Am F C G
+const chordAt = t => { const bar = Math.floor(t / 2); return bar >= 14 ? PROG[0] : PROG[((bar - 1) % 4 + 4) % 4]; };
+
+function noiseBuf(ac) {
+  if (ac._nb) return ac._nb;
+  const b = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate), d = b.getChannelData(0); let s = 12345;
+  for (let i = 0; i < d.length; i++) { s = (s * 16807) % 2147483647; d[i] = s / 1073741823.5 - 1; }
+  return (ac._nb = b);
+}
+function vca(A, out, t, a, peak, dur) {
+  const g = A.ac.createGain(); g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + dur); g.connect(out); return g;
+}
+function tone(A, out, type, f, t, dur, peak, { a = 0.004, f2, det = 0, lp } = {}) {
+  const o = A.ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t);
+  if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + a + dur); o.detune.value = det;
+  const g = vca(A, out, t, a, peak, dur);
+  if (lp) { const fl = A.ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.setValueAtTime(lp[0], t); if (lp[1]) fl.frequency.exponentialRampToValueAtTime(lp[1], t + a + dur); fl.Q.value = lp[2] || 1; o.connect(fl).connect(g); }
+  else o.connect(g);
+  o.start(t); o.stop(t + a + dur + 0.05);
+}
+function nz(A, out, t, dur, peak, { type = 'highpass', f = 6000, f2, q = 0.8, a = 0.002, off = 0 } = {}) {
+  const s = A.ac.createBufferSource(); s.buffer = noiseBuf(A.ac);
+  const fl = A.ac.createBiquadFilter(); fl.type = type; fl.frequency.setValueAtTime(f, t); if (f2) fl.frequency.exponentialRampToValueAtTime(f2, t + a + dur); fl.Q.value = q;
+  s.connect(fl).connect(vca(A, out, t, a, peak, dur)); s.start(t, off % 1.5); s.stop(t + a + dur + 0.05);
+}
+// enstrümanlar
+const kick = (A, t, v = 0.95) => { tone(A, A.music, 'sine', 160, t, 0.34, v, { f2: 42 }); nz(A, A.music, t, 0.012, 0.22, { f: 3000 }); };
+const clap = (A, t) => [0, 0.012, 0.026].forEach((d, k) => nz(A, A.music, t + d, k === 2 ? 0.16 : 0.03, 0.32, { type: 'bandpass', f: 1400, q: 0.9, off: k * 0.3 }));
+const hat = (A, t, v = 0.11) => nz(A, A.music, t, 0.04, v, { f: 8500, off: t });
+const bass = (A, t, m) => { tone(A, A.music, 'sawtooth', m2f(m), t, 0.19, 0.26, { lp: [1000, 160, 5] }); tone(A, A.music, 'sine', m2f(m), t, 0.2, 0.22); };
+const pluck = (A, t, m) => tone(A, A.delayIn, 'square', m2f(m), t, 0.14, 0.05, { lp: [3600, 700, 2] });
+function pad(A, t, notes, dur, vol = 0.03) {
+  const fl = A.ac.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 1500; fl.Q.value = 0.5;
+  const g = A.ac.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.25);
+  g.gain.setValueAtTime(vol, t + Math.max(0.3, dur - 0.1)); g.gain.linearRampToValueAtTime(0, t + dur + 0.35);
+  fl.connect(g).connect(A.music);
+  notes.forEach(m => [-9, 9].forEach(d => { const o = A.ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = m2f(m); o.detune.value = d; o.connect(fl); o.start(t); o.stop(t + dur + 0.4); }));
+}
+const riser = (A, t, dur, v = 0.28) => nz(A, A.music, t, 0.06, v, { type: 'bandpass', f: 200, f2: 6000, q: 3, a: dur });
+const impact = (A, t) => { tone(A, A.music, 'sine', 120, t, 1.1, 1.0, { f2: 36 }); nz(A, A.music, t, 1.4, 0.35, { type: 'lowpass', f: 4000, f2: 200 }); nz(A, A.music, t, 1.6, 0.14, { f: 5000 }); };
+const shimmer = A => (t) => [76, 79, 83, 88, 91].forEach((m, i) => tone(A, A.delayIn, 'triangle', m2f(m), t + i * 0.06, 0.5, 0.07));
+// efektler
+const beep = (A, t) => { tone(A, A.sfx, 'square', 2850, t, 0.11, 0.16, { a: 0.002 }); tone(A, A.sfx, 'sine', 2850, t, 0.11, 0.18, { a: 0.002 }); };
+const ding = (A, t, f = 1568, v = 0.25) => { tone(A, A.sfx, 'sine', f, t, 0.9, v); tone(A, A.sfx, 'sine', f * 2.01, t, 0.4, v * 0.3); tone(A, A.sfx, 'sine', f * 3, t, 0.18, v * 0.12); };
+const notif = (A, t, f = 1046) => { ding(A, t, f, 0.2); ding(A, t + 0.09, f * 1.335, 0.2); };
+const chaChing = (A, t) => { tone(A, A.sfx, 'triangle', 220, t, 0.08, 0.3, { f2: 110 }); nz(A, A.sfx, t + 0.02, 0.3, 0.22, { type: 'bandpass', f: 5500, q: 2 }); ding(A, t + 0.04, 2637, 0.22); ding(A, t + 0.12, 3520, 0.22); };
+const click = (A, t) => { nz(A, A.sfx, t, 0.02, 0.45, { type: 'bandpass', f: 3200, q: 1.5 }); tone(A, A.sfx, 'sine', 1200, t, 0.03, 0.18); };
+const pop = (A, t, f = 600) => tone(A, A.sfx, 'sine', f, t, 0.09, 0.3, { f2: f * 1.8 });
+const whoosh = (A, t, dur = 0.5) => nz(A, A.sfx, t, dur * 0.35, 0.32, { type: 'bandpass', f: 300, f2: 4000, q: 1.2, a: dur * 0.65 });
+const printer = (A, t, dur) => { for (let x = 0; x < dur; x += 0.045) nz(A, A.sfx, t + x, 0.028, 0.1, { type: 'bandpass', f: 2400, q: 3, off: x }); };
+const stressPing = (A, t, i) => { const f = [880, 932, 988, 830, 1046][i % 5]; tone(A, A.sfx, 'square', f, t, 0.12, 0.06); tone(A, A.sfx, 'square', f * 1.06, t, 0.12, 0.05); };
+const glitch = (A, t, k) => tone(A, A.sfx, 'square', 200 + rnd(k + 300) * 1800, t, 0.03, 0.04);
+
+function buildEvents() {
+  const E = [], add = (t, fn) => E.push({ t, fn }), fr = f => f / FPS;
+  // --- Müzik ---
+  add(0, (A, t) => riser(A, t, 1.95));
+  add(0, (A, t) => pad(A, t, [45, 57, 60, 64], 2.0, 0.022));
+  add(2.0, (A, t) => impact(A, t)); add(2.02, (A, t) => shimmer(A)(t));
+  for (let b = 4; b <= 57; b++) add(b * BEAT, (A, t) => kick(A, t));
+  for (let b = 9; b <= 55; b += 2) add(b * BEAT, (A, t) => clap(A, t));
+  for (let t = 4.25; t < 28.5; t += 0.5) add(t, (A, tt) => hat(A, tt));
+  for (let t = 10.125; t < 26; t += 0.25) add(t, (A, tt) => hat(A, tt, 0.05));
+  for (let t = 4; t < 28; t += 0.25) { const ch = chordAt(t), up = Math.round(t * 4) % 2; add(t, (A, tt) => bass(A, tt, ch.r + (up ? 12 : 0))); }
+  for (let t = 2; t < 30; t += 2) { const ch = chordAt(t); add(t, (A, tt) => pad(A, tt, ch.c, t >= 28 ? 1.6 : 2, 0.026)); }
+  for (let t = 10; t < 26; t += 0.125) { const ch = chordAt(t), k = Math.round(t * 8) % 4, n = [ch.c[0], ch.c[1], ch.c[2], ch.c[1]][k] + 12; add(t, (A, tt) => pluck(A, tt, n)); }
+  add(20.0, (A, t) => riser(A, t, 1.9, 0.18));
+  add(26.0, (A, t) => impact(A, t)); add(26.02, (A, t) => shimmer(A)(t));
+  add(28.0, (A, t) => { kick(A, t, 1); shimmer(A)(t + 0.02); });
+  // --- Efektler ---
+  [0.15, 0.5, 0.85, 1.15, 1.4].forEach((x, i) => add(x, (A, t) => stressPing(A, t, i)));
+  for (let k = 0; k < 10; k++) add(0.1 + k * 0.15, (A, t) => glitch(A, t, k));
+  add(1.5, (A, t) => whoosh(A, t, 0.5));
+  [120, 300, 480, 660, 780].forEach(b => add(fr(b) - 0.32, (A, t) => whoosh(A, t, 0.4)));
+  // Sahne 2
+  S2_ITEMS.forEach(it => add(fr(120 + it.at), (A, t) => { beep(A, t); pop(A, t + 0.05, 700); }));
+  add(fr(120 + 100), (A, t) => ding(A, t, 1760, 0.12));
+  add(fr(120 + 128), (A, t) => click(A, t)); add(fr(120 + 140), (A, t) => chaChing(A, t));
+  // Sahne 3
+  add(fr(300 + 14), (A, t) => click(A, t)); add(fr(300 + 22), (A, t) => pop(A, t, 500));
+  add(fr(300 + 46), (A, t) => click(A, t)); add(fr(300 + 56), (A, t) => whoosh(A, t, 0.35));
+  add(fr(300 + 80), (A, t) => ding(A, t, 1318, 0.28)); add(fr(300 + 98), (A, t) => pop(A, t, 450));
+  add(fr(300 + 108), (A, t) => click(A, t)); add(fr(300 + 116), (A, t) => whoosh(A, t, 0.3));
+  add(fr(300 + 146), (A, t) => pop(A, t, 800)); add(fr(300 + 154), (A, t) => notif(A, t, 1318));
+  // Sahne 4
+  ORD.forEach((o, i) => add(fr(480 + o.at), (A, t) => notif(A, t, [988, 1046, 1175, 1318][i])));
+  add(fr(480 + 100), (A, t) => whoosh(A, t, 0.4)); add(fr(480 + 124), (A, t) => click(A, t));
+  add(fr(480 + 126), (A, t) => printer(A, t, 1.1)); add(fr(480 + 160), (A, t) => chaChing(A, t));
+  // Sahne 5
+  add(fr(660 + 28), (A, t) => notif(A, t, 1175)); add(fr(660 + 46), (A, t) => { tone(A, A.sfx, 'triangle', 660, t, 0.12, 0.2); tone(A, A.sfx, 'triangle', 660, t + 0.16, 0.12, 0.2); });
+  add(fr(660 + 62), (A, t) => pop(A, t, 700)); add(fr(660 + 76), (A, t) => notif(A, t, 1318));
+  // Sahne 6
+  add(fr(780 + 20), (A, t) => { pop(A, t, 500); ding(A, t + 0.05, 2093, 0.2); }); add(fr(780 + 30), (A, t) => pop(A, t, 650));
+  return E.sort((a, b) => a.t - b.t);
+}
+const EVENTS = buildEvents();
+
+function makeGraph(ac, dest, { music = true, sfx = true } = {}) {
+  const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 3; comp.attack.value = 0.004; comp.release.value = 0.2;
+  const master = ac.createGain(); master.gain.value = 0.9; comp.connect(master); [].concat(dest).forEach(d => master.connect(d));
+  const mus = ac.createGain(); mus.gain.value = music ? 0.55 : 0; mus.connect(comp);
+  const fx = ac.createGain(); fx.gain.value = sfx ? 0.85 : 0; fx.connect(comp);
+  const delayIn = ac.createGain(); delayIn.connect(mus);
+  const dl = ac.createDelay(1); dl.delayTime.value = 0.375; const fb = ac.createGain(); fb.gain.value = 0.32; const wet = ac.createGain(); wet.gain.value = 0.3;
+  delayIn.connect(dl); dl.connect(fb).connect(dl); dl.connect(wet).connect(mus);
+  return { ac, master, music: mus, sfx: fx, delayIn };
+}
+function scheduleAll(A, t0, offset = 0) {
+  for (const e of EVENTS) if (e.t >= offset - 0.001) e.fn(A, t0 + e.t - offset);
+  const end = t0 + 30 - offset;
+  if (end - 0.8 > A.ac.currentTime) { A.master.gain.setValueAtTime(0.9, end - 0.8); A.master.gain.linearRampToValueAtTime(0.0001, end); }
+}
+async function renderAudioBuffer(opts = {}) {
+  const oac = new OfflineAudioContext(2, 48000 * 30, 48000);
+  const A = makeGraph(oac, oac.destination, opts); scheduleAll(A, 0, 0);
+  return oac.startRendering();
+}
+function wavBytes(buf) {
+  const ch = buf.numberOfChannels, len = buf.length, sr = buf.sampleRate, out = new DataView(new ArrayBuffer(44 + len * ch * 2));
+  const ws = (o, s) => [...s].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)));
+  ws(0, 'RIFF'); out.setUint32(4, 36 + len * ch * 2, true); ws(8, 'WAVE'); ws(12, 'fmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true);
+  out.setUint16(22, ch, true); out.setUint32(24, sr, true); out.setUint32(28, sr * ch * 2, true); out.setUint16(32, ch * 2, true); out.setUint16(34, 16, true);
+  ws(36, 'data'); out.setUint32(40, len * ch * 2, true);
+  const data = [...Array(ch)].map((_, c) => buf.getChannelData(c)); let o = 44;
+  for (let i = 0; i < len; i++) for (let c = 0; c < ch; c++) { const v = Math.max(-1, Math.min(1, data[c][i])); out.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7FFF, true); o += 2; }
+  return new Uint8Array(out.buffer);
+}
+async function renderAudioBase64(opts) {
+  const bytes = wavBytes(await renderAudioBuffer(opts)); let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+// =====================================================================
+// Oynatıcı / kayıt arayüzü
+// =====================================================================
+const $ = id => document.getElementById(id);
+let session = null;
+const fmtTime = f => { const s = f / FPS; return `${String(Math.floor(s / 60)).padStart(2, '0')}:${(s % 60).toFixed(2).padStart(5, '0')}`; };
+function show(f) { drawFrame(f); $('seek').value = f; $('time').textContent = `${fmtTime(f)} · kare ${f} / ${TOTAL - 1}`; }
+function stopPlayback() {
+  if (!session) return; cancelAnimationFrame(session.raf); session.ac.close(); const s = session; session = null;
+  $('play').textContent = '▶ Sesli Oynat'; return s;
+}
+async function startPlayback(fromFrame, recorder) {
+  stopPlayback();
+  const ac = new AudioContext({ sampleRate: 48000 }); await ac.resume();
+  const dests = [ac.destination]; let streamDest = null;
+  if (recorder) { streamDest = ac.createMediaStreamDestination(); dests.push(streamDest); }
+  const A = makeGraph(ac, dests, { music: $('music').checked, sfx: $('sfx').checked });
+  const offset = fromFrame / FPS, t0 = ac.currentTime + 0.25;
+  scheduleAll(A, t0, offset);
+  session = { ac, raf: 0, streamDest };
+  if (recorder) recorder(streamDest);
+  const loop = () => {
+    if (!session) return;
+    const f = Math.floor((ac.currentTime - t0 + offset) * FPS);
+    if (f >= TOTAL) { show(TOTAL - 1); session.onEnd && session.onEnd(); stopPlayback(); return; }
+    show(Math.max(fromFrame, f)); session.raf = requestAnimationFrame(loop);
+  };
+  loop(); $('play').textContent = '⏸ Durdur';
+  return session;
+}
+function download(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+
+$('play').onclick = () => { if (session) stopPlayback(); else { const f = +$('seek').value; startPlayback(f >= TOTAL - 1 ? 0 : f); } };
+$('seek').oninput = e => { stopPlayback(); show(+e.target.value); };
+$('png').onclick = () => cv.toBlob(b => download(b, `birim-bulut-kare-${$('seek').value}.png`), 'image/png');
+$('wav').onclick = async () => {
+  $('wav').disabled = true; $('status').textContent = 'Ses oluşturuluyor…';
+  const bytes = wavBytes(await renderAudioBuffer({ music: $('music').checked, sfx: $('sfx').checked }));
+  download(new Blob([bytes], { type: 'audio/wav' }), 'birim-bulut-reels-ses.wav');
+  $('status').textContent = 'WAV indirildi ✓'; $('wav').disabled = false;
+};
+$('rec').onclick = async () => {
+  if (!window.MediaRecorder) { alert('Tarayıcınız MediaRecorder desteklemiyor. Chrome veya Edge kullanın.'); return; }
+  const types = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  const mime = types.find(t => MediaRecorder.isTypeSupported(t)) || '';
+  const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+  $('rec').disabled = true; $('status').textContent = `Kaydediliyor (${ext.toUpperCase()})… 30 sn bekleyin, sekmeyi açık tutun.`;
+  show(0);
+  const chunks = []; let rec;
+  const s = await startPlayback(0, streamDest => {
+    const vs = cv.captureStream(FPS);
+    const stream = new MediaStream([...vs.getVideoTracks(), ...streamDest.stream.getAudioTracks()]);
+    rec = new MediaRecorder(stream, { mimeType: mime || undefined, videoBitsPerSecond: 16_000_000, audioBitsPerSecond: 192_000 });
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    rec.onstop = () => { download(new Blob(chunks, { type: mime || 'video/webm' }), `birim-bulut-reels.${ext}`); $('status').textContent = `Video indirildi (${ext.toUpperCase()}) ✓`; $('rec').disabled = false; };
+    rec.start(250);
+  });
+  s.onEnd = () => setTimeout(() => rec.state !== 'inactive' && rec.stop(), 200);
+};
+
+// Dışa açık API (render.cjs tarafından kullanılır)
+window.BB = {
+  W, H, FPS, TOTAL, drawFrame, renderAudioBase64,
+  frameDataURL: (f, type = 'image/jpeg', q = 0.95) => { drawFrame(f); return cv.toDataURL(type, q); },
+  ready: (async () => {
+    try { await Promise.all([800, 900, 700, 600].map(w => document.fonts.load(`${w} 40px Inter`))); } catch (e) {}
+    await document.fonts.ready; for (const k in subCache) delete subCache[k]; show(0); return true;
+  })(),
+};
+show(0);
+</script>
+</body>
+</html>
